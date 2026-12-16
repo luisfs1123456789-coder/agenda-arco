@@ -172,6 +172,7 @@ option{background:var(--bg);color:var(--ink)}
 .th button{border-radius:18px;overflow:hidden;background:var(--soft);font-weight:600;font-size:.875rem;text-align:center;padding-bottom:9px}
 .th svg{display:block;width:100%;height:82px;margin-bottom:7px}
 .th [aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--acc)}
+.pas{margin:8px 0 0;padding-left:1.4em}.pas li{margin-top:12px;padding-left:4px}.pas .btn{margin-top:8px}
 .sw{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
 .sw button{width:46px;height:46px;border-radius:50%;background:var(--c,var(--soft));display:grid;place-items:center}
 .sw [aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
@@ -239,7 +240,8 @@ const p2=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
 const dt=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
 const add=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
-const today=()=>iso(new Date());
+let ref=null;const agora=()=>ref?new Date(ref):new Date();
+const today=()=>iso(agora());
 const diff=(a,b)=>Math.round((dt(a)-dt(b))/864e5);
 const WD=['domingo','segunda','terça','quarta','quinta','sexta','sábado'],W3=['dom','seg','ter','qua','qui','sex','sáb'];
 const MO=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -270,7 +272,7 @@ function norm(o,id){
 }
 const load=(k)=>{const r={};for(const[id,o]of Object.entries(ls.get(k,{}))){const n=o&&norm(o,id);if(n)r[id]=n;else if(k==='arco-q'&&o===null)r[id]=null}return r};
 let docs=load('arco-docs'),Q=load('arco-q'),col=null,synced=false,busy=false,status='Dados guardados neste aparelho.';
-const hosted=!!window.claude?.use;let inst=null;
+const hosted=!!window.claude?.use;let inst=null,siri=hosted?null:ls.get('arco-siri',null),siriErr='',siriAviso=false;
 const persist=()=>{const ok=ls.set('arco-docs',docs);ls.set('arco-q',Q);if(!ok&&!hosted)setTimeout(()=>toast('Este aparelho não deixou gravar. Salve uma cópia em Ajustes antes de fechar.'),50)};
 const uid=p=>p+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -343,11 +345,14 @@ const late=()=>items().filter(i=>!i.rep&&!i.done&&i.date&&i.date<today()).sort((
 
 /* ---------- texto rápido ---------- */
 const flat=s=>s.split('').map(c=>c.normalize('NFD')[0].toLowerCase()).join('');
-function parse(src){
+const parse=(src,quando)=>{ref=quando||null;try{return interpretar(src)}finally{ref=null}};
+function interpretar(src){
  const r={list:[]};let s=src;
  const cut=(re,fn)=>{const m=re.exec(flat(s));if(m&&fn(m)!==false){s=s.slice(0,m.index)+' '+s.slice(m.index+m[0].length);return true}return false};
  const l=/^([^:]{2,}):\s+(.+,.+)$/.exec(s);
  if(l){s=l[1];r.list=l[2].split(',').map(x=>x.trim()).filter(Boolean).map(t=>({t,ok:false}))}
+ cut(/^\s*(?:por favor,? )?(?:me )?(?:lembr(?:a|e|ar)(?:-me)?|anot(?:a|e|ar)|adicion(?:a|e|ar)|agend(?:a|e|ar)|marc(?:a|e|ar))(?: (?:de|que))?(?: (?:uma?|o|a))?(?: (?:tarefa|compromisso|entrega|lembrete)(?: (?:de|para))?)? (?=\S)/,()=>{});
+ cut(/\b(?:n[ao]|d[ao]|para a|em) (?:aba|categoria) (?:d[aeo] )?([a-z0-9]+)/,m=>{const t=tabs().find(t=>flat(t.name).replace(/\W/g,'').startsWith(m[1]));if(!t)return false;r.tab=t.id});
  cut(/(^|\s)#([a-z0-9]+)/,m=>{const t=tabs().find(t=>flat(t.name).replace(/\W/g,'').startsWith(m[2]));if(!t)return false;r.tab=t.id});
  cut(/\b(urgente|importante)\b|!+(?=\s|$)/,()=>{r.prio=2});
  const T=today(),wd=n=>{let d=T;do d=add(d,1);while(dt(d).getDay()!==n);return d};
@@ -356,7 +361,7 @@ function parse(src){
  ||cut(new RegExp(`\\btod[oa]s? (as |os )?(${W})s?(-feiras?)?\\b`),m=>{r.rep='w';r.date=dt(T).getDay()===wi(m[2])?T:wd(wi(m[2]))})
  ||cut(/\b(toda semana|semanalmente)\b/,()=>{r.rep='w'})||cut(/\b(todo mes|mensalmente)\b/,()=>{r.rep='m'})||cut(/\b(todo ano|anualmente)\b/,()=>{r.rep='y'});
  const setD=(y,m,d)=>{const x=new Date(y,m,d);if(x.getMonth()!==m)return false;r.date=iso(x)};
- const nowY=new Date().getFullYear();
+ const nowY=agora().getFullYear();
  const ok=cut(/\bdepois de amanha\b/,()=>{r.date=add(T,2)})||cut(/\bamanha\b/,()=>{r.date=add(T,1)})||cut(/\bhoje\b/,()=>{r.date=T})
  ||cut(/\b(?:dia |ate )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/,m=>{const y=m[3]?+m[3]+(m[3].length<3?2000:0):nowY;if(+m[2]>12||!+m[2]||!+m[1]||setD(y,m[2]-1,+m[1])===false)return false;if(!m[3]&&r.date<T)setD(y+1,m[2]-1,+m[1])})
  ||cut(new RegExp(`\\b(?:dia )?(\\d{1,2}) de (${MO.map(flat).join('|')})\\b`),m=>{const k=MO.map(flat).indexOf(m[2]);if(!+m[1]||setD(nowY,k,+m[1])===false)return false;if(r.date<T)setD(nowY+1,k,+m[1])})
@@ -364,10 +369,16 @@ function parse(src){
  ||cut(/\b(?:em|daqui a) (\d{1,3}) (dias?|semanas?)\b/,m=>{r.date=add(T,m[1]*(m[2][0]==='s'?7:1))})||cut(/\b(na )?semana que vem\b/,()=>{r.date=add(T,7)})
  ||(!r.rep&&cut(new RegExp(`\\b(?:n[ao] |ate |proxim[ao] )?(${W})(-feira)?( que vem)?\\b`),m=>{r.date=wd(wi(m[1]))}))||(!r.rep&&cut(/\b(seg|qua|qui|sex)\b/,m=>{r.date=wd(W3.indexOf(m[1]))}));
  const hm=(h,m)=>+h<24&&+(m||0)<60?p2(+h)+':'+p2(+(m||0)):null;
- cut(/\b(?:das |de )?(\d{1,2})(?:h|:)(\d{2})?h? ?(?:as|ate as|ate|-) ?(\d{1,2})(?:h|:)(\d{2})?\b/,m=>{const a=hm(m[1],m[2]),b=hm(m[3],m[4]);if(!a||!b)return false;r.time=a;r.end=b})
+ const NU='uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze',nu=x=>/\d/.test(x)?+x:NU.split('|').indexOf(x)+1,mi=x=>({meia:30,quinze:15}[x]||+x||0);
+ const tu=(h,q)=>/tarde|noite/.test(q)&&h<12?h+12:h===12&&/noite|madrugada/.test(q)?0:h,H=`(\\d{1,2}|${NU})`,M='(?:(?:h|:| e )(meia|quinze|\\d{2}))?(?: ?h| horas?)?',TU='(?: d[ae] (manha|tarde|noite|madrugada))';
+ cut(new RegExp(`\\b(?:das|de) ${H}${M} (?:as|ate as|ate) ${H}${M}${TU}`),m=>{let h=nu(m[1]),f=tu(nu(m[3]),m[5]);const a=tu(h,m[5])<f?tu(h,m[5]):h;const x=hm(a,mi(m[2])),y=hm(f,mi(m[4]));if(!x||!y)return false;r.time=x;r.end=y})
+ ||cut(new RegExp(`\\b(?:(?:as|a|pelas) )?${H}${M}${TU}\\b`),m=>{const a=hm(tu(nu(m[1]),m[3]),mi(m[2]));if(!a)return false;r.time=a})
+ ||cut(new RegExp(`\\b(?:as|pelas) (${NU})(?: e (meia|quinze))?(?: horas?)?\\b`),m=>{if(s[m.index]==='a')return false;const h=nu(m[1]),a=hm(h<7?h+12:h,mi(m[2]));r.time=a})
+ ||cut(/\bmeia[- ]noite\b/,()=>{r.time='23:59'})
+ ||cut(/\b(?:das |de )?(\d{1,2})(?:h|:)(\d{2})?h? ?(?:as|ate as|ate|-) ?(\d{1,2})(?:h|:)(\d{2})?\b/,m=>{const a=hm(m[1],m[2]),b=hm(m[3],m[4]);if(!a||!b)return false;r.time=a;r.end=b})
  ||cut(/\b(?:as |a )?(\d{1,2}):(\d{2})\b/,m=>{const a=hm(m[1],m[2]);if(!a)return false;r.time=a})||cut(/\b(?:as |a )?(\d{1,2}) ?h(?:(\d{2})|oras?)?\b/,m=>{const a=hm(m[1],m[2]);if(!a)return false;r.time=a})
- ||cut(/\bas (\d{1,2})\b/,m=>{const a=hm(m[1]);if(!a)return false;r.time=a})||cut(/\bmeio[- ]dia\b/,()=>{r.time='12:00'});
- if(r.time&&!r.date)r.date=r.time<p2(new Date().getHours())+':'+p2(new Date().getMinutes())?add(T,1):T;
+ ||cut(/\bas (\d{1,2})\b/,m=>{const a=hm(+m[1]>0&&+m[1]<7?+m[1]+12:m[1]);if(!a)return false;r.time=a})||cut(/\bmeio[- ]dia\b/,()=>{r.time='12:00'});
+ if(r.time&&!r.date)r.date=r.time<p2(agora().getHours())+':'+p2(agora().getMinutes())?add(T,1):T;
  if(r.rep&&!r.date)r.date=T;
  const f=flat(src);
  r.type=/\b(entreg\w*|prazo|enviar|vencimento|vence|pagar)\b/.test(f)?'entrega':/\b(reuniao|consulta|aula|prova|medic\w*|dentista|encontro|aniversario|festa|treino|viagem|entrevista)\b/.test(f)||r.time?'comp':r.date?'entrega':'tarefa';
@@ -580,6 +591,7 @@ function confSheet(){
  show('Aparência e ajustes',`<fieldset style="margin-top:4px"><legend>Tema</legend><div class="th"><button data-a="thm" data-t="auto" aria-pressed="${!TH[pref.theme]}">${mini(TH.praia.v.map((x,k)=>k===9||k===14?TH.noite.v[k]:x))}Automático</button>${Object.entries(TH).map(([k,t])=>`<button data-a="thm" data-t="${k}" aria-pressed="${pref.theme===k}">${mini(t.v)}${t.n}</button>`).join('')}</div></fieldset>
  <fieldset><legend>Tamanho do texto</legend><div class="chips">${[[16,'Normal'],[18,'Grande'],[20,'Maior']].map(([n,l])=>`<button class="chip" data-a="siz" data-n="${n}" aria-pressed="${pref.size===n}">${l}</button>`).join('')}</div></fieldset>
  <fieldset><legend>Lembretes</legend><p class="small mut">Com a agenda aberta, o aviso aparece na tela. Para tocar com ela fechada, leve seus itens para o calendário do celular.</p><div class="row" style="margin-top:8px"><button class="btn" data-a="icsall">${ic('cal','s')}Levar tudo para o calendário</button></div></fieldset>
+ ${hosted?'':`<fieldset><legend>Siri</legend><p class="small mut">${siri?'Ligada. O que você falar entra aqui quando a agenda abrir.':'Fale com a Siri e a tarefa entra aqui sozinha.'}</p><button class="btn" style="margin-top:8px" data-a="siri">${siri?'Ver ligação com a Siri':'Ligar a Siri'}</button></fieldset>`}
  <fieldset><legend>Seus dados</legend><p class="small mut" id="st">${esc(status)}</p><div class="row" style="margin-top:8px"><button class="btn" data-a="bak">Salvar cópia</button><label class="btn" style="cursor:pointer">Restaurar cópia<input type="file" id="f-file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div></fieldset>
  ${hosted?'':`<div class="row" style="margin-top:12px">${inst?`<button class="btn pri" data-a="inst">Instalar o aplicativo</button>`:''}${'Notification'in window&&Notification.permission==='default'?`<button class="btn" data-a="perm">${ic('bell','s')}Permitir avisos</button>`:''}</div>`}<fieldset><legend>Na tela inicial do celular</legend><p class="small mut">Android: abra o link no Chrome, toque nos três pontos e em “Adicionar à tela inicial”. iPhone: abra no Safari, toque em Compartilhar e em “Adicionar à Tela de Início”.</p></fieldset>`,'','conf');
 }
@@ -658,6 +670,23 @@ const A={
  tdel:()=>{const ch={},to=$('#t-to')?.value;for(const t of allTabs())ch[t.id]=t;for(const i of items().filter(i=>tabOf(i).id===E.id))ch[i.id]=to?{...i,tab:to}:null;ch[E.id]=null;pref.tab=null;savePref();dlg.close();undo('Aba excluída.',write(ch))},
  thm:b=>{pref.theme=b.dataset.t;savePref();theme();render();press('.th',b)},siz:b=>{pref.size=+b.dataset.n;savePref();theme();render();press('.db .chips',b)},
  exadd:examples,exdel:()=>undo('Exemplos removidos.',write(Object.fromEntries(items().filter(i=>i.ex).map(i=>[i.id,null])))),
+ siri:()=>siriSheet(),
+ scon:async()=>{
+  const repo=$('#f-repo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\/$/,''),token=$('#f-tok').value.trim().replace(/^Bearer\s+/i,'');
+  const say=m=>{const e=$('#smsg');if(e)e.textContent=m};
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){say('Escreva a caixa no formato usuario/nome.');return}
+  if(!/^[\w-]{20,}$/.test(token)){say('A chave parece incompleta. Copie e cole de novo.');return}
+  say('Conferindo…');
+  try{
+   const r=await gh('',{},{repo,token});
+   if(!r.private){say('Essa caixa é pública, e qualquer pessoa leria suas tarefas. Use um repositório privado.');return}
+   await gh('/issues?per_page=1',{},{repo,token});
+   siri={repo,token};ls.set('arco-siri',siri);siriErr='';if(sheet==='siri')siriSheet();buscarSiri(true);
+  }catch(e){say(erroSiri(e))}
+ },
+ soff:()=>{siri=null;ls.set('arco-siri',null);siriSheet();toast('Siri desligada neste aparelho. Para cancelar a chave de vez, apague-a no GitHub.')},
+ snow:()=>buscarSiri(true),
+ scp:async b=>{const v={u:`https://api.github.com/repos/${siri.repo}/issues`,a:'Bearer '+siri.token}[b.dataset.k];try{await navigator.clipboard.writeText(v);toast('Copiado.')}catch{toast('Não deu para copiar neste aparelho.')}},
  inst:async()=>{const p=inst;inst=null;await p.prompt();confSheet()},perm:async()=>{const r=await Notification.requestPermission();confSheet();toast(r==='granted'?'Avisos permitidos enquanto a agenda estiver aberta.':'Avisos não permitidos. Você pode mudar isso nos ajustes do navegador.')},
  fmin:b=>{pref.foc=+b.dataset.n;savePref();render()},fgo:()=>{foc={end:Date.now()+pref.foc*6e4,min:pref.foc,item:$('#f-foc')?.value||''};ls.set('arco-foco',foc);render()},fstop:()=>{foc=null;ls.set('arco-foco',null);render()}
 };
@@ -710,6 +739,52 @@ setInterval(()=>{
  if(foc){if(Date.now()>=foc.end){const id='f-'+today(),m=foc.min;foc=null;ls.set('arco-foco',null);put({k:'foco',id,min:(docs[id]?.min||0)+m});toast(`Foco concluído: ${m} minutos.`);navigator.vibrate?.([200,100,200])}else if($('#clk'))$('#clk').textContent=clk()}
  if(++tick%15===0){remind();const T=today();if(T!==lastToday){if(day===lastToday)day=T;lastToday=T;if(!dragging)render()}else if(tick%60===0&&view==='hoje'&&!dragging){drawArc();const p=$('.sky p');if(p)p.textContent=summary(onDay(day))}if($('#st'))$('#st').textContent=status}
 },1000);
+/* Siri: um atalho do iPhone cria um registro numa caixa privada do GitHub; a agenda lê, guarda e fecha */
+async function gh(path,opt={},c=siri){
+ const r=await fetch('https://api.github.com/repos/'+c.repo+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})}});
+ if(!r.ok)throw{status:r.status};return r.json();
+}
+const erroSiri=e=>e?.status===401?'A chave venceu ou está errada. Crie outra no GitHub e ligue de novo.':e?.status===403||e?.status===404?'A chave não alcança essa caixa. Confira o nome e a permissão “Issues: Read and write”.':'Sem conexão agora. A agenda tenta de novo sozinha.';
+let siriBusy=false;
+async function buscarSiri(manual){
+ if(hosted||!siri||siriBusy||!navigator.onLine)return;
+ siriBusy=true;const c=siri;
+ try{
+  const a=await gh('/issues?state=open&sort=created&direction=asc&per_page=100',{},c),feitos=new Set(ls.get('arco-siri-ok',[])),novos={};
+  for(const x of a){
+   const id='gh-'+x.id;if(x.pull_request||feitos.has(id)||docs[id])continue;
+   const txt=String(x.title||'').trim();if(!txt)continue;
+   const p=parse(txt,x.created_at),corpo=String(x.body||'').trim();
+   novos[id]=norm({...blank(),...p,id,date:p.date||'',tab:p.tab||tabs()[0].id,note:[corpo,p.title.toLowerCase()!==txt.toLowerCase()?'Você disse: “'+txt+'”':''].filter(Boolean).join('\n'),created:Date.parse(x.created_at)||Date.now()});
+  }
+  const n=Object.keys(novos).length;let pv;
+  if(n)pv=write(novos);
+  const gravado=ls.get('arco-docs',{});
+  for(const x of a){
+   const id='gh-'+x.id;if(x.pull_request||!(feitos.has(id)||gravado[id]))continue;
+   feitos.add(id);ls.set('arco-siri-ok',[...feitos].slice(-400));
+   await gh('/issues/'+x.number,{method:'PATCH',body:JSON.stringify({state:'closed'})},c).catch(()=>{});
+  }
+  siriErr='';
+  if(n)undo(n===1?'Da Siri: '+Object.values(novos)[0].title+'.':n+' itens chegaram da Siri.',pv);else if(manual)toast('Ligação funcionando. Nada novo na caixa.');
+ }catch(e){siriErr=erroSiri(e);if(manual||(e?.status===401&&!siriAviso)){siriAviso=true;toast(siriErr)}}
+ siriBusy=false;if($('#smsg')&&siri)$('#smsg').textContent=siriErr;
+}
+function siriSheet(){
+ const cp=(k,l)=>`<button class="btn" data-a="scp" data-k="${k}">${l}</button>`;
+ show('Siri',siri?`<p>Ligada à caixa <b>${esc(siri.repo)}</b>.</p><p class="small" id="smsg" role="status" style="color:var(--bad)">${esc(siriErr)}</p><div class="row" style="margin-top:10px"><button class="btn pri" data-a="snow">Buscar agora</button><button class="btn bad" data-a="soff">Desligar</button></div>
+ <fieldset><legend>Monte o atalho no iPhone (uma vez só)</legend><ol class="pas"><li>Abra o app Atalhos, toque em + e dê o nome <b>Anotar na agenda</b>.</li><li>Adicione a ação <b>Solicitar Entrada</b>, do tipo Texto, com a pergunta “O que devo anotar?”.</li><li>Adicione <b>Obter Conteúdo do URL</b> e cole o endereço:<div>${cp('u','Copiar endereço')}</div></li><li>Toque em Mostrar Mais. Em Método, escolha <b>POST</b>.</li><li>Em Cabeçalhos, adicione a chave <b>Authorization</b> e cole o valor:<div>${cp('a','Copiar valor')}</div></li><li>Em Corpo da Solicitação, escolha JSON. Adicione um campo Texto chamado <b>title</b> e, no valor, escolha a variável <b>Entrada Fornecida</b>.</li><li>Adicione <b>Obter Valor do Dicionário</b>, com a chave <b>title</b>.</li><li>Adicione <b>Mostrar Resultado</b> e escreva “Anotado:” seguido da variável <b>Valor do Dicionário</b>. Se vier vazio, a frase não foi gravada.</li></ol></fieldset>
+ <fieldset><legend>Como falar</legend><p class="small">Diga “E aí Siri, Anotar na agenda”. Quando ela perguntar, responda do seu jeito: “entregar relatório sexta às duas da tarde na aba faculdade”. Não passe o atalho para outras pessoas: ele contém a sua chave.</p></fieldset>`
+ :`<p>A Siri guarda a frase numa caixa privada no seu GitHub. A agenda busca, entende a data e a hora, e cria o item.</p>
+ <ol class="pas"><li>Crie a caixa, um repositório <b>privado</b>:<div><a class="btn" target="_blank" rel="noopener" href="https://github.com/new?name=agenda-caixa&visibility=private">Criar a caixa</a></div></li><li>Crie a chave. Em Expiration, escolha um ano. Em Repository access, marque <b>Only select repositories</b> e escolha <b>agenda-caixa</b>. Em Permissions, confira <b>Issues: Read and write</b>.<div><a class="btn" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Agenda+Arco&description=Caixa+de+entrada+da+Siri&expires_in=365&issues=write">Criar a chave</a></div></li><li>Copie a chave e cole aqui:</li></ol>
+ <label class="f">Caixa<input type="text" id="f-repo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="usuario/agenda-caixa" value="${location.hostname.endsWith('.github.io')?esc(location.hostname.split('.')[0])+'/agenda-caixa':''}"></label><label class="f">Chave<input type="password" id="f-tok" autocomplete="off" placeholder="github_pat_…"></label><p class="small mut" style="margin-top:8px">A chave fica só neste aparelho e não entra na cópia de segurança.</p><p class="small" id="smsg" role="status" style="color:var(--bad);margin-top:8px"></p>`,
+ siri?'':'<button class="btn pri" data-a="scon">Ligar</button>','siri');
+}
+if(!hosted){
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)buscarSiri()});
+ addEventListener('online',()=>buscarSiri());
+ setInterval(()=>{if(!document.hidden)buscarSiri()},60000);
+}
 /* versão independente: instalação, avisos do sistema e duas janelas abertas */
 function notify(i,d){
  if(hosted||!('Notification'in window)||Notification.permission!=='granted')return;
@@ -722,7 +797,7 @@ if(!hosted){
  if(document.querySelector('link[rel=manifest]')&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
  navigator.storage?.persist?.().catch(()=>{});
 }
-render();remind();connect();
+render();remind();connect();buscarSiri();
 }
 </script>
 </body>

@@ -1,4 +1,4 @@
-const CACHE = 'agenda-arco-de66ed5e8b';
+const CACHE = 'agenda-arco-c939339820';
 const FONTES = 'https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Gabarito:wght@600;700&family=Young+Serif&family=Unbounded:wght@500;600&display=swap';
 const ARQ = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 async function guardarFontes(c) {
