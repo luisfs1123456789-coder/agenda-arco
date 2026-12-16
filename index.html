@@ -85,6 +85,7 @@ section>h2,.sh{margin-bottom:10px}
 .cl button{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding-left:2px}
 .cl .bx{width:22px;height:22px;border-radius:7px;flex:none}
 .cl .on span:last-child{text-decoration:line-through;opacity:.6}
+.mv{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 12px 12px;font-size:.875rem}.mv span{width:100%;color:var(--mut);font-size:.8125rem}.mv button{min-height:44px;padding:0 14px;border-radius:22px;background:var(--c);color:#151515;font-weight:600}
 .empty{padding:22px 18px;border-radius:20px;background:var(--soft)}
 .empty .btn:not(.pri){background:var(--line)}.note button{white-space:nowrap;flex:none}
 .empty p{margin:6px 0 14px;color:var(--mut)}
@@ -203,6 +204,7 @@ const P={
  bell:'<path d="M18 16V11a6 6 0 0 0-12 0v5l-2 2h16zM10 21h4"/>',rep:'<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',
  list:'<path d="M9 6h12M9 12h12M9 18h12M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>',flag:'<path d="M5 21V4h13l-3 4 3 4H5"/>',
  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',l:'<path d="M15 5l-7 7 7 7"/>',r:'<path d="M9 5l7 7-7 7"/>',
+ inbox:'<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1.500 3h5L16 13h5"/>',
  book:'<path d="M12 6c-2-2-5-2-9-2v15c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v15"/>',work:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 13h18"/>',
  home:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',heart:'<path d="M12 20S3 14.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 14.500 12 20 12 20z"/>',
  star:'<path d="M12 3l2.700 5.800 6.300.700-4.700 4.300 1.300 6.200L12 16.900 6.400 20l1.300-6.200L3 9.500l6.300-.700z"/>',cart:'<path d="M2 4h3l3 11h10l3-8H6"/><circle cx="9" cy="20" r="1.500"/><circle cx="17" cy="20" r="1.500"/>',
@@ -268,7 +270,7 @@ function norm(o,id){
  if(o.k!=='item')return null;
  return{k:'item',id,type:['entrega','comp','tarefa'].includes(o.type)?o.type:'tarefa',title:str(o.title,'Sem título'),tab:str(o.tab),date:okD(o.date),time:okT(o.time),end:okT(o.end),place:str(o.place),prio:+o.prio||0,
   rep:['d','u','w','q','m','y'].includes(o.rep)?o.rep:'',until:okD(o.until),list:(Array.isArray(o.list)?o.list:[]).map(x=>({t:str(x?.t),ok:!!x?.ok})).filter(x=>x.t),
-  note:str(o.note),rem:Number.isFinite(o.rem)?o.rem:-1,done:!!o.done,doneAt:+o.doneAt||0,dd:o.dd&&typeof o.dd==='object'?{...o.dd}:{},created:+o.created||0,...(o.ex?{ex:true}:{})};
+  note:str(o.note),rem:Number.isFinite(o.rem)?o.rem:-1,done:!!o.done,doneAt:+o.doneAt||0,dd:o.dd&&typeof o.dd==='object'?{...o.dd}:{},created:+o.created||0,...(o.ex?{ex:true}:{}),...(o.cl?{cl:true}:{})};
 }
 const load=(k)=>{const r={};for(const[id,o]of Object.entries(ls.get(k,{}))){const n=o&&norm(o,id);if(n)r[id]=n;else if(k==='arco-q'&&o===null)r[id]=null}return r};
 let docs=load('arco-docs'),Q=load('arco-q'),col=null,synced=false,busy=false,status='Dados guardados neste aparelho.';
@@ -387,6 +389,41 @@ function interpretar(src){
  return r;
 }
 
+/* ---------- aba pelo assunto ---------- */
+const ENTRADA={k:'tab',id:'t-entrada',name:'Entrada',color:COL[7],icon:'inbox',ord:-1};
+// [nome da aba, assuntos]; as abas mais específicas vêm antes
+const TEMAS=[
+ [/acad|trein|gym|fit/,/\b(academia|trein\w*|musculacao|corrida|correr|caminhada|natacao|pilates|futebol)\b/],
+ [/saud|medic/,/\b(medic[oa]|dentista|consulta|exames?|remedios?|vacina|farmacia|psicolog[oa]|fisioterapia|terapia)\b/],
+ [/financ|dinheir|contas?\b|banco/,/\b(pagar|boletos?|contas? d[aeo]|aluguel|fatura|banco|pix|imposto|condominio|cartao)\b/],
+ [/mercad|compras/,/\b(comprar|mercado|supermercado|feira|padaria)\b/],
+ [/viag/,/\b(viagem|passage[mn]s?|hotel|aeroporto|malas?)\b/],
+ [/famil/,/\b(mae|pai|avo|irmao?|filh[oa]s?|tia|tio|primo|prima|familia)\b/],
+ [/facul|estud|escol|univers|curso|engenhar/,/\b(provas?|aulas?|estudar|professora?|seminario|tcc|monitoria|disciplina|semestre|maquete|biblioteca|apostila|exercicios|calculo|matricula|campus|resistencia dos materiais)\b/],
+ [/trab|empre|escrit|servic|job/,/\b(reuniao|reunioes|clientes?|chefe|orcamentos?|contratos?|escritorio|planilha|fornecedor(?:es)?|expediente|proposta|nota fiscal)\b/],
+ [/casa|lar\b|domest/,/\b(comprar|mercado|supermercado|feira|padaria|limpar|lavar|faxina|louca|roupas?|aluguel|contas? d[aeo]|boletos?|condominio|consertar|lixo|encanador|eletricista|gas|racao)\b/],
+ [/pesso|vida|\beu\b/,/\b(medic[oa]|dentista|consulta|exames?|remedios?|vacina|farmacia|aniversario|presente|cabelo|barbei\w*|academia|trein\w*|corrida|correr|viagem|amig[oa]s?|jantar|almoco|cinema|festa|show|banco|documentos?|mae|pai|avo|irmao?|tia|tio|namorad[oa]|igreja|missa|culto)\b/]];
+const COMUNS=new Set('para pelo pela como mais esta este essa esse hoje amanha depois antes sobre fazer levar buscar pegar enviar mandar entregar comprar pagar ligar marcar segunda terca quarta quinta sexta sabado domingo semana tarde noite manha dia horas hora voce disse lembrar anotar entrega tarefa compromisso'.split(' '));
+const palavras=s=>new Set((flat(s).match(/[a-z0-9]{4,}/g)||[]).filter(w=>!COMUNS.has(w)));
+function palpite(txt){
+ const q=flat(txt),ts=tabs().filter(t=>t.id!=='t-entrada');
+ // 1. a aba foi dita: “da faculdade”, “no trabalho”; vale a última citada
+ let best=null,pos=-1;
+ for(const t of ts){const n=flat(t.name).replace(/[^a-z0-9 ]/g,'').trim();if(n.length<3)continue;
+  const re=new RegExp(`\\b(?:d[aeo]|n[ao]|pr[ao]|para|em|ao?) (?:o |a )?${n}\\b`,'g');for(let m;m=re.exec(q);)if(m.index>pos){pos=m.index;best=t.id}}
+ if(best)return best;
+ // 2. o que você já corrigiu à mão
+ const w=palavras(txt),v={};
+ for(const i of items())if(i.cl&&ts.some(t=>t.id===i.tab)){let n=0;for(const x of palavras(i.title))if(w.has(x))n++;if(n)v[i.tab]=(v[i.tab]||0)+n}
+ const top=Object.entries(v).sort((a,b)=>b[1]-a[1]);
+ if(top[0]&&(!top[1]||top[0][1]>top[1][1]))return top[0][0];
+ // 3. assuntos comuns; empate só se resolve pela aba mais específica
+ for(const[nome,ass]of TEMAS){const t=ass.test(q)&&ts.find(t=>nome.test(flat(t.name)));if(t)return t.id}
+ const exato=ts.find(t=>flat(t.name)!=='trabalho'&&flat(t.name).length>3&&new RegExp(`\\b${flat(t.name).replace(/[^a-z0-9 ]/g,'')}\\b`).test(q));
+ return exato?exato.id:null;
+}
+const comEntrada=ch=>{if(Object.values(ch).some(o=>o?.tab==='t-entrada')&&!docs['t-entrada'])ch['t-entrada']=clone(ENTRADA);return ch};
+
 /* ---------- telas ---------- */
 let view='hoje',day=today(),lastToday=day,month=day.slice(0,7),filt='',open=new Set,dragging=false;
 const TY={entrega:['Entrega','flag'],comp:['Compromisso','clock'],tarefa:['Tarefa','list']};
@@ -400,7 +437,7 @@ function card(i,d,mode){
  <button class="ck ${dn?'on':''}" data-a="tog" aria-pressed="${dn}" aria-label="Concluir ${esc(i.title)}"><span class="bx">${ic('check')}</span></button>
  <button class="tx" data-a="edit"><strong>${esc(i.title)}</strong><span class="meta"><span>${ic(TY[i.type][1],'s')}${TY[i.type][0]}</span>${mode!=='tab'?`<span>${ic(t.icon,'s')}${esc(t.name)}</span>`:''}${i.prio===2&&!dn?'<span class="u">Urgente</span>':''}${i.place?`<span>${ic('pin','s')}${esc(i.place)}</span>`:''}${i.rep?`<span>${ic('rep','s')}${REP[i.rep]}</span>`:''}${i.rem>=0?`<span>${ic('bell','s')}<span class="sr">${i.rem?dur(i.rem)+' antes':'na hora'}</span></span>`:''}</span></button>
  ${n?`<button class="exp" data-a="exp" aria-expanded="${ex}" aria-label="Checklist, ${ok} de ${n} feitos">${ic('list','s')}${ok}/${n}</button>`:''}</div>
- ${ex&&n?`<div class="cl">${i.list.map((x,k)=>`<button class="${x.ok?'on':''}" data-a="sub" data-k="${k}" aria-pressed="${x.ok}"><span class="bx">${ic('check')}</span><span>${esc(x.t)}</span></button>`).join('')}</div>`:''}</div></div></li>`;
+ ${ex&&n?`<div class="cl">${i.list.map((x,k)=>`<button class="${x.ok?'on':''}" data-a="sub" data-k="${k}" aria-pressed="${x.ok}"><span class="bx">${ic('check')}</span><span>${esc(x.t)}</span></button>`).join('')}</div>`:''}${i.tab==='t-entrada'&&!dn&&docs['t-entrada']?`<div class="mv"><span>Mover para</span>${tabs().filter(x=>x.id!=='t-entrada').map(x=>`<button data-a="mv" data-t="${esc(x.id)}" style="--c:${x.color}">${esc(x.name)}</button>`).join('')}</div>`:''}</div></div></li>`;
 }
 const ul=(a,d,m)=>`<ul>${a.map(i=>card(i,typeof d==='function'?d(i):d,m)).join('')}</ul>`;
 const tools=`<button class="ib" data-a="search" aria-label="Buscar">${ic('search')}</button><button class="ib" data-a="conf" aria-label="Aparência e ajustes">${ic('gear')}</button>`;
@@ -551,7 +588,7 @@ function collect(){
 function understand(){
  if(!D.isNew)return;const v=$('#f-title').value,p=D.raw?{list:[]}:parse(v),b=D;
  const set=(f,x)=>{if(touched.has(f))return;const r=dlg.querySelector(`[name=${f}][value="${CSS.escape(String(x))}"]`);if(r)r.checked=true;else if($('#f-'+f))$('#f-'+f).value=x};
- set('date',p.date||b.date);set('time',p.time||b.time);set('end',p.end||b.end);set('rep',p.rep||b.rep);set('tab',p.tab||b.tab);set('prio',p.prio||b.prio);set('type',v.trim()&&p.type||b.type);
+ set('date',p.date||b.date);set('time',p.time||b.time);set('end',p.end||b.end);set('rep',p.rep||b.rep);set('tab',p.tab||(view!=='abas'&&v.trim()&&palpite(v))||b.tab);set('prio',p.prio||b.prio);set('type',v.trim()&&p.type||b.type);
  const c=[p.date&&shortD(p.date),p.time&&p.time+(p.end?'–'+p.end:''),p.rep&&REP[p.rep],p.tab&&tabs().find(t=>t.id===p.tab).name,p.prio&&'Urgente',p.list.length&&pl(p.list.length,'passo','passos')].filter(Boolean);
  $('#und').innerHTML=c.length?`<span>Entendi: <b>${esc(c.join(' · '))}</b></span><button type="button" data-a="raw">Não usar</button>`:D.raw?'<span class="mut">Texto mantido como você escreveu.</span>':'';
 }
@@ -560,7 +597,7 @@ function saveItem(){
  if(D.isNew&&!D.raw){const p=parse(o.title);o.title=p.title;if(p.list.length)o.list=[...p.list,...o.list]}
  if((o.time||o.rep)&&!o.date)o.date=today();
  if(o.end&&(!o.time||o.end<=o.time)){$('#f-end').focus();toast('O fim precisa ser depois do início.');return}
- const isNew=D.isNew;delete o.ex;
+ const isNew=D.isNew;delete o.ex;if(touched.has('tab')||(!isNew&&docs[o.id]&&docs[o.id].tab!==o.tab))o.cl=true;
  if(docs[o.id]&&!o.rep!==!docs[o.id].rep){o.done=false;o.doneAt=0;o.dd={}}
  const n=norm(o);keep=true;dlg.close();const pv=put(n);
  if(isNew)undo(n.date?`Salvo para ${shortD(n.date)}.`:'Salvo em '+tabOf(n).name+'.',pv);else undo('Alterações salvas.',pv);
@@ -652,6 +689,7 @@ const A={
  edit:b=>{const c=b.closest('[data-id]');if(docs[c.dataset.id]){if(dlg.open){sheet=null}editor(docs[c.dataset.id],false)}},
  exp:b=>{const c=b.closest('.card'),k=c.dataset.id+'|'+c.dataset.day;open.has(k)?open.delete(k):open.add(k);render();if(sheet==='busca')find()},
  sub:b=>{const c=b.closest('.card'),i=clone(docs[c.dataset.id]);i.list[b.dataset.k].ok=!i.list[b.dataset.k].ok;put(i);if(sheet==='busca')find();if(i.list.every(x=>x.ok)&&!isDone(i,c.dataset.day))toast('Checklist completo.','Concluir item',()=>toggle(i.id,c.dataset.day))},
+ mv:b=>{const i=clone(docs[b.closest('.card').dataset.id]);i.tab=b.dataset.t;i.cl=true;undo('Movido para '+tabOf(i).name+'.',put(i));if(sheet==='busca')find()},
  new:()=>editor(blank(),true),search:searchSheet,conf:confSheet,close:()=>dlg.close(),save:saveItem,
  raw:()=>{D.raw=true;understand()},
  qd:b=>{touched.add('date');$('#f-date').value=b.dataset.n===''?'':add(today(),+b.dataset.n)},
@@ -755,10 +793,10 @@ async function buscarSiri(manual){
    const id='gh-'+x.id;if(x.pull_request||feitos.has(id)||docs[id])continue;
    const txt=String(x.title||'').trim();if(!txt)continue;
    const p=parse(txt,x.created_at),corpo=String(x.body||'').trim();
-   novos[id]=norm({...blank(),...p,id,date:p.date||'',tab:p.tab||tabs()[0].id,note:[corpo,p.title.toLowerCase()!==txt.toLowerCase()?'Você disse: “'+txt+'”':''].filter(Boolean).join('\n'),created:Date.parse(x.created_at)||Date.now()});
+   novos[id]=norm({...blank(),...p,id,date:p.date||'',tab:p.tab||palpite(txt)||'t-entrada',note:[corpo,p.title.toLowerCase()!==txt.toLowerCase()?'Você disse: “'+txt+'”':''].filter(Boolean).join('\n'),created:Date.parse(x.created_at)||Date.now()});
   }
   const n=Object.keys(novos).length;let pv;
-  if(n)pv=write(novos);
+  if(n)pv=write(comEntrada(novos));
   const gravado=ls.get('arco-docs',{});
   for(const x of a){
    const id='gh-'+x.id;if(x.pull_request||!(feitos.has(id)||gravado[id]))continue;
@@ -766,7 +804,7 @@ async function buscarSiri(manual){
    await gh('/issues/'+x.number,{method:'PATCH',body:JSON.stringify({state:'closed'})},c).catch(()=>{});
   }
   siriErr='';
-  if(n)undo(n===1?'Da Siri: '+Object.values(novos)[0].title+'.':n+' itens chegaram da Siri.',pv);else if(manual)toast('Ligação funcionando. Nada novo na caixa.');
+  if(n)undo(n===1?'Da Siri, em '+tabOf(Object.values(novos).find(o=>o.k==='item')).name+': '+Object.values(novos).find(o=>o.k==='item').title+'.':n+' itens chegaram da Siri.',pv);else if(manual)toast('Ligação funcionando. Nada novo na caixa.');
  }catch(e){siriErr=erroSiri(e);if(manual||(e?.status===401&&!siriAviso)){siriAviso=true;toast(siriErr)}}
  siriBusy=false;if($('#smsg')&&siri)$('#smsg').textContent=siriErr;
 }
@@ -774,7 +812,7 @@ function siriSheet(){
  const cp=(k,l)=>`<button class="btn" data-a="scp" data-k="${k}">${l}</button>`;
  show('Siri',siri?`<p>Ligada à caixa <b>${esc(siri.repo)}</b>.</p><p class="small" id="smsg" role="status" style="color:var(--bad)">${esc(siriErr)}</p><div class="row" style="margin-top:10px"><button class="btn pri" data-a="snow">Buscar agora</button><button class="btn bad" data-a="soff">Desligar</button></div>
  <fieldset><legend>Monte o atalho no iPhone (uma vez só)</legend><ol class="pas"><li>Abra o app Atalhos, toque em + e dê o nome <b>Anotar na agenda</b>.</li><li>Adicione a ação <b>Solicitar Entrada</b>, do tipo Texto, com a pergunta “O que devo anotar?”.</li><li>Adicione <b>Obter Conteúdo do URL</b> e cole o endereço:<div>${cp('u','Copiar endereço')}</div></li><li>Toque em Mostrar Mais. Em Método, escolha <b>POST</b>.</li><li>Em Cabeçalhos, adicione a chave <b>Authorization</b> e cole o valor:<div>${cp('a','Copiar valor')}</div></li><li>Em Corpo da Solicitação, escolha JSON. Adicione um campo Texto chamado <b>title</b> e, no valor, escolha a variável <b>Entrada Fornecida</b>.</li><li>Adicione <b>Obter Valor do Dicionário</b>, com a chave <b>title</b>.</li><li>Adicione <b>Mostrar Resultado</b> e escreva “Anotado:” seguido da variável <b>Valor do Dicionário</b>. Se vier vazio, a frase não foi gravada.</li></ol></fieldset>
- <fieldset><legend>Como falar</legend><p class="small">Diga “E aí Siri, Anotar na agenda”. Quando ela perguntar, responda do seu jeito: “entregar relatório sexta às duas da tarde na aba faculdade”. Não passe o atalho para outras pessoas: ele contém a sua chave.</p></fieldset>`
+ <fieldset><legend>Como falar</legend><p class="small">Diga “E aí Siri, Anotar na agenda”. Quando ela perguntar, responda do seu jeito: “entregar relatório sexta às duas da tarde”. A agenda escolhe a aba pelo assunto; para garantir, termine com “na aba trabalho”, por exemplo. O que ela não souber vai para a aba Entrada, e ela aprende quando você move. Não passe o atalho para outras pessoas: ele contém a sua chave.</p></fieldset>`
  :`<p>A Siri guarda a frase numa caixa privada no seu GitHub. A agenda busca, entende a data e a hora, e cria o item.</p>
  <ol class="pas"><li>Crie a caixa, um repositório <b>privado</b>:<div><a class="btn" target="_blank" rel="noopener" href="https://github.com/new?name=agenda-caixa&visibility=private">Criar a caixa</a></div></li><li>Crie a chave. Em Expiration, escolha um ano. Em Repository access, marque <b>Only select repositories</b> e escolha <b>agenda-caixa</b>. Em Permissions, confira <b>Issues: Read and write</b>.<div><a class="btn" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Agenda+Arco&description=Caixa+de+entrada+da+Siri&expires_in=365&issues=write">Criar a chave</a></div></li><li>Copie a chave e cole aqui:</li></ol>
  <label class="f">Caixa<input type="text" id="f-repo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="usuario/agenda-caixa" value="${location.hostname.endsWith('.github.io')?esc(location.hostname.split('.')[0])+'/agenda-caixa':''}"></label><label class="f">Chave<input type="password" id="f-tok" autocomplete="off" placeholder="github_pat_…"></label><p class="small mut" style="margin-top:8px">A chave fica só neste aparelho e não entra na cópia de segurança.</p><p class="small" id="smsg" role="status" style="color:var(--bad);margin-top:8px"></p>`,
@@ -797,7 +835,18 @@ if(!hosted){
  if(document.querySelector('link[rel=manifest]')&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
  navigator.storage?.persist?.().catch(()=>{});
 }
-render();remind();connect();buscarSiri();
+function arrumarSiri(){
+ if(hosted||ls.get('arco-mig-abas',0))return;
+ const pri=tabs()[0].id,ch={};
+ for(const i of items())if(i.id.startsWith('gh-')&&i.tab===pri&&!i.cl){
+  const dito=/Você disse: “([\s\S]*)”/.exec(i.note)?.[1]||i.title,n=parse(dito).tab||palpite(dito)||'t-entrada';
+  if(n!==pri)ch[i.id]={...i,tab:n};
+ }
+ const n=Object.keys(ch).length;
+ if(n)undo(pl(n,'item da Siri foi separado','itens da Siri foram separados')+' por assunto.',write(comEntrada(ch)));
+ ls.set('arco-mig-abas',1);
+}
+render();remind();connect();arrumarSiri();buscarSiri();
 }
 </script>
 </body>
