@@ -1,0 +1,30 @@
+{
+ "name": "Agenda Arco",
+ "short_name": "Agenda Arco",
+ "lang": "pt-BR",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "description": "Agenda com abas, prazos, compromissos e checklists.",
+ "display": "standalone",
+ "background_color": "#1683bd",
+ "theme_color": "#1683bd",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
